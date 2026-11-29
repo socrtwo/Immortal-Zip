@@ -6,6 +6,15 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
+# The release workflow passes the tag as IMMORTAL_ZIP_VERSION; local builds
+# leave it unset and keep the in-tree version. Stamping before VERSION is read
+# means the DMG name, the bundle's CFBundleVersion (which immortal-zip.spec
+# reads from the same stamped file) and the binary's own --version cannot
+# disagree.
+if [ -n "${IMMORTAL_ZIP_VERSION:-}" ]; then
+  python3 build/stamp_version.py "$IMMORTAL_ZIP_VERSION"
+fi
+
 VERSION="$(python3 -c "import immortal_zip; print(immortal_zip.__version__)")"
 DIST="$ROOT/dist"
 rm -rf "$DIST"

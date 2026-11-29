@@ -35,6 +35,10 @@ jobs:
           wget -q https://github.com/AppImage/AppImageKit/releases/download/continuous/appimagetool-x86_64.AppImage -O /usr/local/bin/appimagetool
           chmod +x /usr/local/bin/appimagetool
       - name: Build Linux artifacts
+        env:
+          # Same tag the web/chromeos/ios bundles are named from, so native
+          # artifacts stop reporting the stale in-tree 1.0.0.
+          IMMORTAL_ZIP_VERSION: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
         run: bash build/build_linux.sh
       - uses: actions/upload-artifact@v4
         with:
@@ -54,6 +58,8 @@ jobs:
       - name: Python deps
         run: pip install pyinstaller==6.10.0
       - name: Build macOS artifacts
+        env:
+          IMMORTAL_ZIP_VERSION: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
         run: bash build/build_macos.sh
       - uses: actions/upload-artifact@v4
         with:
@@ -74,6 +80,8 @@ jobs:
         run: choco install nsis -y --no-progress
       - name: Build Windows installer
         shell: pwsh
+        env:
+          IMMORTAL_ZIP_VERSION: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
         run: ./build/build_windows.ps1
       # Signing is best-effort: an Azure-side outage (expired role
       # assignment, lapsed subscription, service 403) must not cost us the
@@ -152,10 +160,45 @@ jobs:
           # The action's default package set includes the legacy "tools"
           # package, which has been removed from the Android SDK repository;
           # asking for it makes sdkmanager exit 1 ("Failed to find package
-          # 'tools'") and fails the job before any build runs. The runner
-          # image already ships build-tools and platforms, so request only
-          # platform-tools.
-          packages: platform-tools
+          # 'tools'") and fails the job before any build runs.
+          #
+          # build-tools 34.0.0 is requested explicitly because that is the
+          # version Bubblewrap pins in BUILD_TOOLS_VERSION and runs zipalign
+          # and apksigner from. Having it already present means Bubblewrap
+          # never needs to install it mid-build.
+          packages: platform-tools build-tools;34.0.0
+      - name: Give Bubblewrap the SDK layout it expects
+        run: |
+          set -euo pipefail
+          # Bubblewrap's AndroidSdkTools.validatePath() accepts an SDK only if
+          # $ANDROID_HOME/tools or $ANDROID_HOME/bin exists, and it executes
+          # sdkmanager from one of those two paths. Both are artefacts of the
+          # pre-6858069 SDK layout: the retired "tools" package supplied the
+          # former, and current SDKs ship sdkmanager under
+          # cmdline-tools/<version>/bin instead. Without one of them the build
+          # dies with "The provided androidSdk isn't correct."
+          #
+          # Linking the real cmdline-tools bin directory in as
+          # $ANDROID_HOME/bin satisfies the check with a working sdkmanager,
+          # rather than a decoy directory that would only move the failure to
+          # "Could not find sdkmanager".
+          if [ -e "$ANDROID_HOME/tools" ] || [ -e "$ANDROID_HOME/bin" ]; then
+            echo "SDK already has tools/ or bin/; nothing to do."
+          else
+            sdkmanager_bin="$(dirname "$(find "$ANDROID_HOME/cmdline-tools" \
+              -type f -name sdkmanager -print -quit)")"
+            if [ -z "$sdkmanager_bin" ] || [ ! -x "$sdkmanager_bin/sdkmanager" ]; then
+              echo "::error::Could not locate a usable sdkmanager under $ANDROID_HOME/cmdline-tools" >&2
+              exit 1
+            fi
+            ln -s "$sdkmanager_bin" "$ANDROID_HOME/bin"
+            echo "Linked $ANDROID_HOME/bin -> $sdkmanager_bin"
+          fi
+          # Fail loudly here rather than letting Bubblewrap fail obscurely.
+          test -x "$ANDROID_HOME/bin/sdkmanager" || test -x "$ANDROID_HOME/tools/bin/sdkmanager"
+          test -d "$ANDROID_HOME/build-tools/34.0.0" \
+            || echo "::warning::build-tools/34.0.0 missing; Bubblewrap will try to install it."
+          echo "sdkmanager: $("$ANDROID_HOME/bin/sdkmanager" --version 2>/dev/null || echo unknown)"
       - name: Build APK
         env:
           PAGES_HOST: socrtwo.github.io/Immortal-Zip

@@ -2,11 +2,32 @@
 # Used on Windows, macOS, and Linux runners.
 
 import os
+import re
 import sys
 
 block_cipher = None
 here = os.path.abspath(os.path.dirname(SPEC))
 root = os.path.abspath(os.path.join(here, os.pardir))
+
+
+def _package_version():
+    """Read the version the build was stamped with.
+
+    build/stamp_version.py writes the release tag into immortal_zip/__init__.py
+    before packaging, so parsing that file keeps the macOS bundle version in
+    step with the artifact name instead of repeating a literal here that would
+    drift. Parsed rather than imported: the spec runs before the package is
+    guaranteed to be importable.
+    """
+    init_py = os.path.join(root, 'immortal_zip', '__init__.py')
+    with open(init_py, encoding='utf-8') as handle:
+        match = re.search(r'^__version__ = "([^"]+)"', handle.read(), re.M)
+    if not match:
+        raise SystemExit(f'could not read __version__ from {init_py}')
+    return match.group(1)
+
+
+app_version = _package_version()
 
 a = Analysis(
     [os.path.join(root, 'build', 'launcher.py')],
@@ -59,8 +80,8 @@ if sys.platform == 'darwin':
         info_plist={
             'CFBundleName': 'Immortal-Zip',
             'CFBundleDisplayName': 'Immortal-Zip',
-            'CFBundleShortVersionString': '1.0.0',
-            'CFBundleVersion': '1.0.0',
+            'CFBundleShortVersionString': app_version,
+            'CFBundleVersion': app_version,
             'NSHighResolutionCapable': True,
             'LSMinimumSystemVersion': '10.13.0',
         },

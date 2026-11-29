@@ -3,7 +3,12 @@
 ; Start menu entry, Desktop shortcut, and Add/Remove Programs uninstaller.
 
 !define APP_NAME "Immortal-Zip"
-!define APP_VERSION "1.0.0"
+; build_windows.ps1 passes the stamped release version via
+; /DAPP_VERSION=<version>; this literal is only the fallback for a hand-run
+; `makensis installer.nsi`.
+!ifndef APP_VERSION
+  !define APP_VERSION "1.0.0"
+!endif
 !define APP_PUBLISHER "Immortal-Zip contributors"
 !define APP_URL "https://github.com/socrtwo/immortal-zip"
 !define APP_EXE "immortal-zip.exe"
