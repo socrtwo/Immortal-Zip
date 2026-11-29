@@ -29,6 +29,6 @@
   "isChromeOSOnly": false,
   "isMetaQuest": false,
   "fullScopeUrl": "https://REPLACE_WITH_YOUR_PAGES_HOST/",
-  "minSdkVersion": 21,
+  "minSdkVersion": 24,
   "orientation": "default"
 }
