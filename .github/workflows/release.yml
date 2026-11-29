@@ -75,15 +75,23 @@ jobs:
       - name: Build Windows installer
         shell: pwsh
         run: ./build/build_windows.ps1
+      # Signing is best-effort: an Azure-side outage (expired role
+      # assignment, lapsed subscription, service 403) must not cost us the
+      # Windows download entirely. Both steps tolerate failure, and the
+      # step below decides what to call the result.
       - name: Azure login (OIDC, no stored secret)
+        id: azlogin
         if: vars.AZURE_TENANT_ID != ''
+        continue-on-error: true
         uses: azure/login@v2
         with:
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           client-id: ${{ vars.AZURE_CLIENT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
       - name: Sign Windows binaries with Azure Trusted Signing
-        if: vars.AZURE_TENANT_ID != ''
+        id: sign
+        if: vars.AZURE_TENANT_ID != '' && steps.azlogin.outcome == 'success'
+        continue-on-error: true
         uses: azure/trusted-signing-action@v0.5.1
         with:
           endpoint: ${{ vars.TS_ENDPOINT }}
@@ -95,11 +103,41 @@ jobs:
           file-digest: SHA256
           timestamp-rfc3161: http://timestamp.acs.microsoft.com
           timestamp-digest: SHA256
+      # Trust the file, not the step: read the Authenticode signature off
+      # the installer itself, so a signing step that "succeeded" without
+      # actually signing cannot ship a silently unsigned installer under a
+      # name that implies otherwise.
+      - name: Label installer according to its actual signature
+        id: signcheck
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem dist -Filter '*Setup.exe' | Select-Object -First 1
+          if (-not $setup) {
+            throw "No installer matching dist/*Setup.exe was produced."
+          }
+          $status = (Get-AuthenticodeSignature $setup.FullName).Status
+          Write-Host "Authenticode status: $status"
+          if ($status -eq 'NotSigned') {
+            # Rename so the unsigned build is unmistakable in the release
+            # asset list. Only 'NotSigned' triggers this: a signature the
+            # runner cannot chain-validate is still a signature, and must
+            # not be mislabelled as absent.
+            $unsigned = $setup.FullName -replace '\.exe$', '-unsigned.exe'
+            Rename-Item -LiteralPath $setup.FullName -NewName (Split-Path $unsigned -Leaf)
+            Write-Host "::warning title=Unsigned Windows installer::Code signing did not run or failed, so $($setup.Name) is published unsigned as $(Split-Path $unsigned -Leaf). Windows SmartScreen will warn users who run it."
+            "signed=false" >> $env:GITHUB_OUTPUT
+          } else {
+            if ($status -ne 'Valid') {
+              Write-Host "::warning title=Signature not fully validated::The installer carries a signature but the runner reports status '$status'. Publishing it under its signed name."
+            }
+            "signed=true" >> $env:GITHUB_OUTPUT
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: windows
           if-no-files-found: error
-          path: dist/*Setup.exe
+          # Matches both the signed name and the -unsigned fallback.
+          path: dist/*Setup*.exe
 
   android:
     runs-on: ubuntu-22.04
