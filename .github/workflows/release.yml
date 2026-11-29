@@ -46,7 +46,7 @@ jobs:
             dist/*.tar.gz
 
   macos:
-    runs-on: macos-14
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -110,6 +110,14 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: 'temurin', java-version: '17' }
       - uses: android-actions/setup-android@v3
+        with:
+          # The action's default package set includes the legacy "tools"
+          # package, which has been removed from the Android SDK repository;
+          # asking for it makes sdkmanager exit 1 ("Failed to find package
+          # 'tools'") and fails the job before any build runs. The runner
+          # image already ships build-tools and platforms, so request only
+          # platform-tools.
+          packages: platform-tools
       - name: Build APK
         env:
           PAGES_HOST: socrtwo.github.io/Immortal-Zip
@@ -122,7 +130,7 @@ jobs:
           path: dist/*.apk
 
   ios:
-    runs-on: macos-14
+    runs-on: macos-latest
     # Only run if Apple signing secrets are present — otherwise the IPA
     # cannot be produced and the job would always fail.
     if: ${{ vars.IOS_ENABLED == 'true' }}
