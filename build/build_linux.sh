@@ -9,6 +9,14 @@ cd "$ROOT"
 PYTHON="${PYTHON:-/usr/bin/python3.12}"
 command -v "$PYTHON" >/dev/null 2>&1 || PYTHON="python3"
 
+# The release workflow passes the tag as IMMORTAL_ZIP_VERSION; local builds
+# leave it unset and keep the in-tree version. Stamping before VERSION is read
+# means the artifact names below, the package metadata and the binary's own
+# --version cannot disagree.
+if [ -n "${IMMORTAL_ZIP_VERSION:-}" ]; then
+  "$PYTHON" build/stamp_version.py "$IMMORTAL_ZIP_VERSION"
+fi
+
 VERSION="$("$PYTHON" -c "import immortal_zip; print(immortal_zip.__version__)")"
 DIST="$ROOT/dist"
 APPDIR="$DIST/AppDir"

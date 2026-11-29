@@ -35,6 +35,10 @@ jobs:
           wget -q https://github.com/AppImage/AppImageKit/releases/download/continuous/appimagetool-x86_64.AppImage -O /usr/local/bin/appimagetool
           chmod +x /usr/local/bin/appimagetool
       - name: Build Linux artifacts
+        env:
+          # Same tag the web/chromeos/ios bundles are named from, so native
+          # artifacts stop reporting the stale in-tree 1.0.0.
+          IMMORTAL_ZIP_VERSION: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
         run: bash build/build_linux.sh
       - uses: actions/upload-artifact@v4
         with:
@@ -54,6 +58,8 @@ jobs:
       - name: Python deps
         run: pip install pyinstaller==6.10.0
       - name: Build macOS artifacts
+        env:
+          IMMORTAL_ZIP_VERSION: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
         run: bash build/build_macos.sh
       - uses: actions/upload-artifact@v4
         with:
@@ -74,6 +80,8 @@ jobs:
         run: choco install nsis -y --no-progress
       - name: Build Windows installer
         shell: pwsh
+        env:
+          IMMORTAL_ZIP_VERSION: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
         run: ./build/build_windows.ps1
       # Signing is best-effort: an Azure-side outage (expired role
       # assignment, lapsed subscription, service 403) must not cost us the

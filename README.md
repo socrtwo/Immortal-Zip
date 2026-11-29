@@ -82,6 +82,22 @@ Tag a commit `vX.Y.Z` and push to trigger the cross-platform release
 workflow that produces every artifact and attaches them to a GitHub
 release.
 
+#### Versioning
+
+**The release tag is the version of record.** The workflow passes it to
+each platform build as `IMMORTAL_ZIP_VERSION`, and the build scripts call
+`build/stamp_version.py` to write it into `immortal_zip/__init__.py` and
+`pyproject.toml` before packaging. Everything downstream reads that one
+stamped value — artifact filenames, the `.deb` control file, the DMG
+volume name, the macOS `CFBundleVersion`, the Windows Add/Remove Programs
+entry, and `immortal-zip --version` — so they cannot disagree with each
+other or with the tag.
+
+Nothing is stamped when `IMMORTAL_ZIP_VERSION` is unset, so a local
+`bash build/build_linux.sh` keeps the in-tree version and needs no
+argument. There is no need to bump a version by hand before releasing;
+tag the commit and the tag propagates.
+
 ### iOS notes
 
 iOS does not allow installable third-party apps without an Apple
