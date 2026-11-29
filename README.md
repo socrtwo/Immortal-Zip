@@ -43,6 +43,22 @@ installable artifacts:
 | Web        | Live PWA at `https://socrtwo.github.io/immortal-zip/` | Open the site → "Install app" / "Add to Home Screen"                          |
 | ChromeOS   | The Web PWA, or the `.deb` inside Crostini | "Install app" from the browser, or `sudo apt install ./immortal-zip_<ver>_amd64.deb`    |
 
+#### Unsigned Windows builds
+
+The Windows installer is normally Authenticode-signed through Azure
+Trusted Signing. Signing is deliberately best-effort: if the signing
+service is unreachable or rejects the request, the release still ships
+the installer rather than no Windows download at all, published as
+`Immortal-Zip-<ver>-Setup-unsigned.exe`.
+
+An asset with that `-unsigned` suffix carries no publisher signature, so
+Windows SmartScreen will warn before it runs ("Windows protected your
+PC" → *More info* → *Run anyway*). If you would rather wait for a signed
+build, use the previous release's signed installer instead. The release
+workflow decides the suffix by reading the Authenticode signature off
+the built file, so a signed asset is never published under the unsigned
+name or the reverse.
+
 ### Building from source
 
 ```bash
