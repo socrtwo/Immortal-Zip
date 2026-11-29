@@ -9,6 +9,15 @@ cd "$ROOT"
 PAGES_HOST="${PAGES_HOST:-socrtwo.github.io/Immortal-Zip}"
 KEYSTORE_PASS="${KEYSTORE_PASS:-immortal-zip}"
 
+# The release tag is the version of record here as it is for every other
+# platform (see build/stamp_version.py). Falling back to the manifest's own
+# appVersionName keeps a bare local run working.
+VERSION="${IMMORTAL_ZIP_VERSION:-}"
+VERSION="${VERSION#v}"
+if [ -z "$VERSION" ]; then
+  VERSION="$(python3 -c "import json;print(json.load(open('build/twa-manifest.json')).get('appVersionName','1.0.0'))")"
+fi
+
 WORK="$ROOT/dist/android"
 rm -rf "$WORK"
 mkdir -p "$WORK"
@@ -83,6 +92,25 @@ export BUBBLEWRAP_KEY_PASSWORD="$KEYSTORE_PASS"
 cp "$ROOT/build/twa-manifest.json" ./twa-manifest.json
 sed -i "s|REPLACE_WITH_YOUR_PAGES_HOST|${PAGES_HOST}|g" twa-manifest.json
 
+# Stamp the release version into the staged manifest so the APK's own
+# versionName, the prompt answer fed to Bubblewrap below, and the output
+# filename all come from one value instead of the manifest's stale literal.
+# Edited as JSON rather than with sed: a malformed manifest makes Bubblewrap
+# fail with an opaque parse error.
+python3 - "$VERSION" <<'PY'
+import json
+import sys
+
+path = "twa-manifest.json"
+with open(path, encoding="utf-8") as handle:
+    manifest = json.load(handle)
+manifest["appVersionName"] = sys.argv[1]
+with open(path, "w", encoding="utf-8") as handle:
+    json.dump(manifest, handle, indent=2)
+    handle.write("\n")
+print(f"twa-manifest.json appVersionName set to {sys.argv[1]}")
+PY
+
 # Scaffold/refresh the Android project from the manifest, then build + sign.
 # Bubblewrap's `update`/`build` still emit an interactive prompt:
 #   "versionName for the new App version"
@@ -96,7 +124,7 @@ answers() { printf '%s\n' "$APP_VERSION"; printf '\n%.0s' {1..20}; }
 answers | npx bubblewrap update
 answers | npx bubblewrap build --skipPwaValidation
 
-APK_OUT="$ROOT/dist/Immortal-Zip-1.0.0.apk"
+APK_OUT="$ROOT/dist/Immortal-Zip-${VERSION}.apk"
 mkdir -p "$(dirname "$APK_OUT")"
 cp app-release-signed.apk "$APK_OUT" 2>/dev/null \
   || cp app/build/outputs/apk/release/app-release.apk "$APK_OUT" 2>/dev/null \
