@@ -207,6 +207,20 @@ jobs:
           # the one artifact still called 1.0.0.
           IMMORTAL_ZIP_VERSION: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
         run: bash build/build_android.sh
+      # build_android.sh has Bubblewrap sign the APK with a keystore it
+      # generates on the spot, so every release so far carried a different
+      # key and could not update the one before it. Replace that signature
+      # with the stable release key when the keystore secret is configured.
+      - name: Sign APK with the release keystore
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          for apk in dist/*.apk; do
+            bash .github/scripts/sign-android-apk.sh "$apk" "$apk"
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: android
