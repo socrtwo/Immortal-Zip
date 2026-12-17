@@ -162,11 +162,13 @@ jobs:
           # asking for it makes sdkmanager exit 1 ("Failed to find package
           # 'tools'") and fails the job before any build runs.
           #
-          # build-tools 34.0.0 is requested explicitly because that is the
-          # version Bubblewrap pins in BUILD_TOOLS_VERSION and runs zipalign
-          # and apksigner from. Having it already present means Bubblewrap
-          # never needs to install it mid-build.
-          packages: platform-tools build-tools;34.0.0
+          # build-tools 36.1.0 is requested explicitly because that is the
+          # version the pinned Bubblewrap release (BUBBLEWRAP_VERSION in
+          # build/build_android.sh) hard-codes in BUILD_TOOLS_VERSION and runs
+          # zipalign and apksigner from. Change the two together. Having it
+          # already present means Bubblewrap never needs to install it
+          # mid-build.
+          packages: platform-tools build-tools;36.1.0
       - name: Give Bubblewrap the SDK layout it expects
         run: |
           set -euo pipefail
@@ -178,27 +180,32 @@ jobs:
           # cmdline-tools/<version>/bin instead. Without one of them the build
           # dies with "The provided androidSdk isn't correct."
           #
-          # Linking the real cmdline-tools bin directory in as
-          # $ANDROID_HOME/bin satisfies the check with a working sdkmanager,
-          # rather than a decoy directory that would only move the failure to
-          # "Could not find sdkmanager".
+          # So create $ANDROID_HOME/bin holding a link to the real sdkmanager.
+          # The link must be to the file, not to its directory: sdkmanager
+          # finds its own jars by resolving the link it was started through,
+          # and started as $ANDROID_HOME/bin/sdkmanager via a linked directory
+          # it looks for them under $ANDROID_HOME/lib and dies with
+          # "Could not find or load main class ...SdkManagerCli".
           if [ -e "$ANDROID_HOME/tools" ] || [ -e "$ANDROID_HOME/bin" ]; then
             echo "SDK already has tools/ or bin/; nothing to do."
           else
-            sdkmanager_bin="$(dirname "$(find "$ANDROID_HOME/cmdline-tools" \
-              -type f -name sdkmanager -print -quit)")"
-            if [ -z "$sdkmanager_bin" ] || [ ! -x "$sdkmanager_bin/sdkmanager" ]; then
+            sdkmanager="$(find "$ANDROID_HOME/cmdline-tools" \
+              -type f -name sdkmanager -print -quit)"
+            if [ -z "$sdkmanager" ] || [ ! -x "$sdkmanager" ]; then
               echo "::error::Could not locate a usable sdkmanager under $ANDROID_HOME/cmdline-tools" >&2
               exit 1
             fi
-            ln -s "$sdkmanager_bin" "$ANDROID_HOME/bin"
-            echo "Linked $ANDROID_HOME/bin -> $sdkmanager_bin"
+            mkdir "$ANDROID_HOME/bin"
+            ln -s "$sdkmanager" "$ANDROID_HOME/bin/sdkmanager"
+            echo "Linked $ANDROID_HOME/bin/sdkmanager -> $sdkmanager"
           fi
           # Fail loudly here rather than letting Bubblewrap fail obscurely.
           test -x "$ANDROID_HOME/bin/sdkmanager" || test -x "$ANDROID_HOME/tools/bin/sdkmanager"
-          test -d "$ANDROID_HOME/build-tools/34.0.0" \
-            || echo "::warning::build-tools/34.0.0 missing; Bubblewrap will try to install it."
-          echo "sdkmanager: $("$ANDROID_HOME/bin/sdkmanager" --version 2>/dev/null || echo unknown)"
+          test -d "$ANDROID_HOME/build-tools/36.1.0" \
+            || echo "::warning::build-tools/36.1.0 missing; Bubblewrap will try to install it."
+          if [ -x "$ANDROID_HOME/bin/sdkmanager" ]; then
+            echo "sdkmanager: $("$ANDROID_HOME/bin/sdkmanager" --version 2>/dev/null || echo unknown)"
+          fi
       - name: Build APK
         env:
           PAGES_HOST: socrtwo.github.io/Immortal-Zip
