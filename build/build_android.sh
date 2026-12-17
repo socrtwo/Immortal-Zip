@@ -49,7 +49,13 @@ cat > "$HOME/.bubblewrap/config.json" <<EOF
 }
 EOF
 
-npm install --no-fund --no-audit @bubblewrap/cli
+# Pinned, because each Bubblewrap release hard-codes the one Android
+# build-tools version it runs zipalign and apksigner from (36.1.0 for this
+# release). Unpinned, a new Bubblewrap could ask for a version the CI job has
+# not installed. When changing this, change the build-tools version in the
+# android job of .github/workflows/release.yml to match.
+BUBBLEWRAP_VERSION="1.28.1"
+npm install --no-fund --no-audit "@bubblewrap/cli@${BUBBLEWRAP_VERSION}"
 
 # Sanity-check that the published manifest is reachable before bubblewrap
 # tries to parse it — otherwise we get a confusing "<!DOCTYPE" JSON error.
